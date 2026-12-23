@@ -1,0 +1,41 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-ios:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust iOS target
+        run: |
+          rustup target add aarch64-apple-ios
+
+      - name: Build Rust staticlib for iOS
+        working-directory: rust-core
+        run: |
+          cargo rustc --release --target aarch64-apple-ios --crate-type staticlib
+
+      - name: Install xcodegen and generate Xcode project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build unsigned IPA
+        working-directory: ios
+        run: |
+          xcodebuild -project MadifyiOS.xcodeproj -scheme MadifyiOS -configuration Release -sdk iphoneos -archivePath build/MadifyiOS.xcarchive archive CODE_SIGNING_ALLOWED=NO
+          mkdir -p build/Payload
+          cp -r build/MadifyiOS.xcarchive/Products/Applications/MadifyiOS.app build/Payload/
+          cd build && zip -r MadifyiOS-unsigned.ipa Payload
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MadifyiOS-unsigned-ipa
+          path: ios/build/MadifyiOS-unsigned.ipa

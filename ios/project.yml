@@ -1,0 +1,17 @@
+name: MadifyiOS
+options:
+  bundleIdPrefix: com.madify
+targets:
+  MadifyiOS:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - MadifyiOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.madify.browser
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
+        INFOPLIST_KEY_UILaunchScreen_Generation: true
+        CODE_SIGNING_ALLOWED: NO
