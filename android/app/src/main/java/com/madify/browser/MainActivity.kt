@@ -12,10 +12,16 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.SeekBar
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -24,12 +30,23 @@ import java.io.ByteArrayInputStream
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var webView: WebView
+    private data class BrowserTab(
+        val id: Int,
+        var title: String,
+        var url: String,
+        val webView: WebView
+    )
+
+    private val tabs = mutableListOf<BrowserTab>()
+    private var activeTabIndex = 0
+    private var nextTabId = 1
+
+    private lateinit var webContainer: FrameLayout
+    private lateinit var tabStrip: LinearLayout
     private lateinit var urlInput: EditText
     private lateinit var progressBar: ProgressBar
     private lateinit var shieldBtn: Button
 
-    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -38,18 +55,22 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#121216"))
         }
 
+        // Top navigation bar
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(16, 12, 16, 12)
+            setPadding(12, 10, 12, 10)
             setBackgroundColor(Color.parseColor("#1E1E24"))
         }
 
-        val backBtn = Button(this).apply {
-            text = "◀"
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.TRANSPARENT)
-            setOnClickListener { if (webView.canGoBack()) webView.goBack() }
+        val backBtn = iconButton("◀") {
+            currentWebView()?.let { if (it.canGoBack()) it.goBack() }
+        }
+        val forwardBtn = iconButton("▶") {
+            currentWebView()?.let { if (it.canGoForward()) it.goForward() }
+        }
+        val reloadBtn = iconButton("↻") {
+            currentWebView()?.reload()
         }
 
         urlInput = EditText(this).apply {
@@ -59,7 +80,7 @@ class MainActivity : AppCompatActivity() {
             setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_GO
             setBackgroundColor(Color.parseColor("#2A2A32"))
-            setPadding(24, 16, 24, 16)
+            setPadding(20, 14, 20, 14)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             setOnEditorActionListener { _, actionId, event ->
                 if (actionId == EditorInfo.IME_ACTION_GO ||
@@ -71,27 +92,73 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val addTabBtn = iconButton("＋") {
+            createNewTab("https://duckduckgo.com")
+        }
+
         shieldBtn = Button(this).apply {
-            text = "🛡 0"
+            text = "⚙ 0"
             setTextColor(Color.parseColor("#FF7A2F"))
             setBackgroundColor(Color.TRANSPARENT)
+            setPadding(12, 0, 12, 0)
             setOnClickListener { showSettingsDialog() }
         }
 
-        topBar.addView(backBtn, LinearLayout.LayoutParams(110, LinearLayout.LayoutParams.WRAP_CONTENT))
+        topBar.addView(backBtn, LinearLayout.LayoutParams(86, LinearLayout.LayoutParams.WRAP_CONTENT))
+        topBar.addView(forwardBtn, LinearLayout.LayoutParams(86, LinearLayout.LayoutParams.WRAP_CONTENT))
+        topBar.addView(reloadBtn, LinearLayout.LayoutParams(86, LinearLayout.LayoutParams.WRAP_CONTENT))
         topBar.addView(urlInput)
+        topBar.addView(addTabBtn, LinearLayout.LayoutParams(92, LinearLayout.LayoutParams.WRAP_CONTENT))
         topBar.addView(shieldBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        // Horizontal tab strip
+        val tabScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setBackgroundColor(Color.parseColor("#18181D"))
+        }
+        tabStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(8, 6, 8, 6)
+        }
+        tabScroll.addView(tabStrip)
 
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             visibility = View.GONE
         }
 
-        webView = WebView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
+        webContainer = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+
+        root.addView(topBar)
+        root.addView(tabScroll)
+        root.addView(progressBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 8))
+        root.addView(webContainer)
+        setContentView(root)
+
+        createNewTab("https://duckduckgo.com")
+    }
+
+    private fun iconButton(label: String, onClick: () -> Unit): Button {
+        return Button(this).apply {
+            text = label
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.TRANSPARENT)
+            setPadding(4, 0, 4, 0)
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun currentWebView(): WebView? = tabs.getOrNull(activeTabIndex)?.webView
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun createNewTab(initialUrl: String) {
+        val tabId = nextTabId++
+        val wv = WebView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
             )
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -130,8 +197,15 @@ class MainActivity : AppCompatActivity() {
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
-                    if (!url.isNullOrEmpty()) {
-                        urlInput.setText(url)
+                    val idx = tabs.indexOfFirst { it.id == tabId }
+                    if (idx >= 0) {
+                        if (!url.isNullOrEmpty()) tabs[idx].url = url
+                        val pageTitle = view?.title?.takeIf { it.isNotBlank() } ?: tabs[idx].url
+                        tabs[idx].title = pageTitle
+                        if (idx == activeTabIndex && !url.isNullOrEmpty()) {
+                            urlInput.setText(url)
+                        }
+                        renderTabStrip()
                     }
                     updateShieldCount()
                 }
@@ -139,62 +213,184 @@ class MainActivity : AppCompatActivity() {
 
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    progressBar.progress = newProgress
-                    progressBar.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
+                    val idx = tabs.indexOfFirst { it.id == tabId }
+                    if (idx == activeTabIndex) {
+                        progressBar.progress = newProgress
+                        progressBar.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
+                    }
                 }
             }
         }
 
-        root.addView(topBar)
-        root.addView(progressBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 8))
-        root.addView(webView)
-        setContentView(root)
+        val tab = BrowserTab(tabId, "New Tab", initialUrl, wv)
+        tabs.add(tab)
+        switchToTab(tabs.size - 1)
+        wv.loadUrl(initialUrl)
+    }
 
-        loadUrl("https://duckduckgo.com")
+    private fun switchToTab(index: Int) {
+        if (index !in tabs.indices) return
+        activeTabIndex = index
+        webContainer.removeAllViews()
+        webContainer.addView(tabs[index].webView)
+        urlInput.setText(tabs[index].url)
+        renderTabStrip()
+    }
+
+    private fun closeTab(index: Int) {
+        if (tabs.size <= 1) {
+            tabs[0].webView.loadUrl("https://duckduckgo.com")
+            return
+        }
+        val removed = tabs.removeAt(index)
+        removed.webView.destroy()
+        if (activeTabIndex >= tabs.size) {
+            activeTabIndex = tabs.size - 1
+        }
+        switchToTab(activeTabIndex)
+    }
+
+    private fun renderTabStrip() {
+        tabStrip.removeAllViews()
+        tabs.forEachIndexed { idx, tab ->
+            val isSelected = idx == activeTabIndex
+            val pill = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(16, 8, 8, 8)
+                setBackgroundColor(if (isSelected) Color.parseColor("#FF7A2F") else Color.parseColor("#2A2A32"))
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+                lp.setMargins(0, 0, 10, 0)
+                layoutParams = lp
+                setOnClickListener { switchToTab(idx) }
+            }
+
+            val titleView = TextView(this).apply {
+                text = tab.title.take(16)
+                setTextColor(Color.WHITE)
+                textSize = 12f
+            }
+
+            val closeBtn = TextView(this).apply {
+                text = "  ✕"
+                setTextColor(Color.WHITE)
+                textSize = 12f
+                setPadding(6, 0, 6, 0)
+                setOnClickListener { closeTab(idx) }
+            }
+
+            pill.addView(titleView)
+            pill.addView(closeBtn)
+            tabStrip.addView(pill)
+        }
     }
 
     private fun loadUrl(raw: String) {
         val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return
         val target = when {
             trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
             trimmed.contains(".") && !trimmed.contains(" ") -> "https://$trimmed"
             else -> "https://duckduckgo.com/?q=${java.net.URLEncoder.encode(trimmed, "UTF-8")}"
         }
-        webView.loadUrl(target)
+        tabs.getOrNull(activeTabIndex)?.let {
+            it.url = target
+            it.webView.loadUrl(target)
+        }
     }
 
     private fun updateShieldCount() {
         val count = RustCore.getBlockedCount()
         val enabled = RustCore.isAdblockEnabled()
-        shieldBtn.text = if (enabled) "🛡 $count" else "🛡 OFF"
+        shieldBtn.text = if (enabled) "⚙ $count" else "⚙ OFF"
     }
 
     private fun showSettingsDialog() {
         val dnsNames = arrayOf("System", "Cloudflare", "AdGuard", "Quad9", "Google")
-        val adblock = RustCore.isAdblockEnabled()
-        val blocked = RustCore.getBlockedCount()
-        val ember = RustCore.getEmberMinutes()
-        val mem = RustCore.getMemoryLimitMb()
-        val dns = dnsNames.getOrElse(RustCore.getDnsProviderIndex()) { "Cloudflare" }
 
-        val msg = TextView(this).apply {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             setPadding(48, 32, 48, 16)
-            text = """
-                Madify Core (Rust JNI)
-                • Adblock: ${if (adblock) "ON" else "OFF"} (Blocked: $blocked)
-                • Ember Tab Timer: $ember min
-                • Memory Limit: $mem MB
-                • DNS Provider: $dns
-            """.trimIndent()
         }
+
+        val adblockCheck = CheckBox(this).apply {
+            text = "Adblock & Popup Shield (Blocked: ${RustCore.getBlockedCount()})"
+            isChecked = RustCore.isAdblockEnabled()
+        }
+
+        val emberLabel = TextView(this).apply {
+            text = "Ember Tab Timer: ${RustCore.getEmberMinutes()} min"
+            setPadding(0, 20, 0, 4)
+        }
+        val emberSeek = SeekBar(this).apply {
+            max = 55 // 5..60
+            progress = (RustCore.getEmberMinutes() - 5).coerceIn(0, 55)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                    emberLabel.text = "Ember Tab Timer: ${p + 5} min"
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+        }
+
+        val memLabel = TextView(this).apply {
+            text = "Memory Limit: ${RustCore.getMemoryLimitMb()} MB"
+            setPadding(0, 20, 0, 4)
+        }
+        val memSeek = SeekBar(this).apply {
+            max = 3968 // 128..4096
+            progress = (RustCore.getMemoryLimitMb() - 128).coerceIn(0, 3968)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                    memLabel.text = "Memory Limit: ${p + 128} MB"
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+        }
+
+        val dnsLabel = TextView(this).apply {
+            text = "Encrypted DNS Provider:"
+            setPadding(0, 20, 0, 4)
+        }
+        val dnsSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, dnsNames)
+            setSelection(RustCore.getDnsProviderIndex().coerceIn(0, dnsNames.lastIndex))
+        }
+
+        val sleepBtn = Button(this).apply {
+            text = "🔥 Fire Meter: Sleep Other Tabs (${tabs.size - 1})"
+            setOnClickListener {
+                tabs.forEachIndexed { idx, tab ->
+                    if (idx != activeTabIndex) tab.webView.onPause()
+                }
+                Toast.makeText(this@MainActivity, "Slept ${tabs.size - 1} background tabs", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        container.addView(adblockCheck)
+        container.addView(emberLabel)
+        container.addView(emberSeek)
+        container.addView(memLabel)
+        container.addView(memSeek)
+        container.addView(dnsLabel)
+        container.addView(dnsSpinner)
+        container.addView(sleepBtn)
 
         AlertDialog.Builder(this)
             .setTitle("Madify Settings")
-            .setView(msg)
-            .setPositiveButton(if (adblock) "Disable Adblock" else "Enable Adblock") { _, _ ->
-                RustCore.setAdblockEnabled(!adblock)
+            .setView(container)
+            .setPositiveButton("Save") { _, _ ->
+                RustCore.setAdblockEnabled(adblockCheck.isChecked)
+                RustCore.setEmberMinutes(emberSeek.progress + 5)
+                RustCore.setMemoryLimitMb(memSeek.progress + 128)
+                RustCore.setDnsProviderIndex(dnsSpinner.selectedItemPosition)
                 updateShieldCount()
-                Toast.makeText(this, "Adblock ${if (!adblock) "ON" else "OFF"}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Settings saved", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Close", null)
             .show()
@@ -202,8 +398,9 @@ class MainActivity : AppCompatActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (webView.canGoBack()) {
-            webView.goBack()
+        val wv = currentWebView()
+        if (wv != null && wv.canGoBack()) {
+            wv.goBack()
         } else {
             super.onBackPressed()
         }

@@ -1,9 +1,18 @@
 import SwiftUI
 import WebKit
 
+struct BrowserTab: Identifiable {
+    let id = UUID()
+    var title: String = "New Tab"
+    var url: String = "https://duckduckgo.com"
+}
+
 struct WebView: UIViewRepresentable {
     let urlString: String
     @Binding var currentURL: String
+    @Binding var pageTitle: String
+    @Binding var blockedCount: Int
+    let adblockEnabled: Bool
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -32,10 +41,13 @@ struct WebView: UIViewRepresentable {
             if let url = webView.url?.absoluteString {
                 parent.currentURL = url
             }
+            if let title = webView.title, !title.isEmpty {
+                parent.pageTitle = title
+            }
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            if let urlStr = navigationAction.request.url?.absoluteString.lowercased() {
+            if parent.adblockEnabled, let urlStr = navigationAction.request.url?.absoluteString.lowercased() {
                 let blockedKeywords = [
                     "doubleclick.net", "googlesyndication.com", "googleadservices.com",
                     "shopee", "shope.ee", "shp.ee", "tiktokshop", "shop.tiktok", "vt.tiktok.com", "vm.tiktok.com",
@@ -44,6 +56,7 @@ struct WebView: UIViewRepresentable {
                     "ca-cuoc", "cacuoc", "casino", "bet88", "188bet", "w88", "m88", "fb88", "fun88", "bk8", "vn88", "lode", "nohu"
                 ]
                 if blockedKeywords.contains(where: { urlStr.contains($0) }) {
+                    parent.blockedCount += 1
                     decisionHandler(.cancel)
                     return
                 }
@@ -54,35 +67,164 @@ struct WebView: UIViewRepresentable {
 }
 
 struct ContentView: View {
-    @State private var inputURL = "https://duckduckgo.com"
-    @State private var activeURL = "https://duckduckgo.com"
+    @State private var tabs: [BrowserTab] = [BrowserTab()]
+    @State private var activeTabIndex: Int = 0
+    @State private var inputURL: String = "https://duckduckgo.com"
+    @State private var showSettings: Bool = false
+
+    @State private var adblockEnabled: Bool = true
+    @State private var blockedCount: Int = 0
+    @State private var emberMinutes: Double = 15
+    @State private var memoryLimitMb: Double = 512
+    @State private var dnsIndex: Int = 1
+
+    private let dnsProviders = ["System", "Cloudflare", "AdGuard", "Quad9", "Google"]
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            // Top bar
+            HStack(spacing: 8) {
                 TextField("Search or enter URL...", text: $inputURL)
                     .textFieldStyle(.roundedBorder)
                     .autocapitalization(.none)
                     .disableAutocorrection(true)
                     .onSubmit { loadInput() }
-                Button("Go") { loadInput() }
+
+                Button(action: addNewTab) {
+                    Image(systemName: "plus.square.fill")
+                        .font(.title3)
+                        .foregroundColor(.orange)
+                }
+
+                Button(action: { showSettings = true }) {
+                    HStack(spacing: 2) {
+                        Image(systemName: "gearshape.fill")
+                        Text("\(blockedCount)")
+                            .font(.caption)
+                    }
+                    .foregroundColor(.orange)
+                }
             }
             .padding(8)
             .background(Color(UIColor.secondarySystemBackground))
 
-            WebView(urlString: activeURL, currentURL: $inputURL)
+            // Tab strip
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(Array(tabs.enumerated()), id: \.element.id) { idx, tab in
+                        HStack(spacing: 6) {
+                            Text(tab.title.prefix(14))
+                                .font(.caption)
+                                .lineLimit(1)
+                            if tabs.count > 1 {
+                                Button(action: { closeTab(at: idx) }) {
+                                    Image(systemName: "xmark")
+                                        .font(.caption2)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(idx == activeTabIndex ? Color.orange : Color(UIColor.tertiarySystemBackground))
+                        .foregroundColor(idx == activeTabIndex ? .white : .primary)
+                        .cornerRadius(8)
+                        .onTapGesture {
+                            activeTabIndex = idx
+                            inputURL = tabs[idx].url
+                        }
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+            }
+            .background(Color(UIColor.systemGroupedBackground))
+
+            // Active WebView
+            if tabs.indices.contains(activeTabIndex) {
+                WebView(
+                    urlString: tabs[activeTabIndex].url,
+                    currentURL: Binding(
+                        get: { tabs[activeTabIndex].url },
+                        set: { newVal in
+                            tabs[activeTabIndex].url = newVal
+                            inputURL = newVal
+                        }
+                    ),
+                    pageTitle: Binding(
+                        get: { tabs[activeTabIndex].title },
+                        set: { tabs[activeTabIndex].title = $0 }
+                    ),
+                    blockedCount: $blockedCount,
+                    adblockEnabled: adblockEnabled
+                )
+                .id(tabs[activeTabIndex].id)
+            }
         }
+        .sheet(isPresented: $showSettings) {
+            NavigationView {
+                Form {
+                    Section(header: Text("Shield & Privacy")) {
+                        Toggle("Adblock & Popup Shield", isOn: $adblockEnabled)
+                        HStack {
+                            Text("Blocked Ads / Popups")
+                            Spacer()
+                            Text("\(blockedCount)").foregroundColor(.orange)
+                        }
+                    }
+                    Section(header: Text("Performance")) {
+                        VStack(alignment: .leading) {
+                            Text("Ember Tab Timer: \(Int(emberMinutes)) min")
+                            Slider(value: $emberMinutes, in: 5...60, step: 5)
+                        }
+                        VStack(alignment: .leading) {
+                            Text("Memory Limit: \(Int(memoryLimitMb)) MB")
+                            Slider(value: $memoryLimitMb, in: 128...4096, step: 128)
+                        }
+                    }
+                    Section(header: Text("Network")) {
+                        Picker("Encrypted DNS", selection: $dnsIndex) {
+                            ForEach(0..<dnsProviders.count, id: \.self) { i in
+                                Text(dnsProviders[i]).tag(i)
+                            }
+                        }
+                    }
+                }
+                .navigationTitle("Madify Settings")
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showSettings = false }
+                    }
+                }
+            }
+        }
+    }
+
+    private func addNewTab() {
+        let newTab = BrowserTab(title: "New Tab", url: "https://duckduckgo.com")
+        tabs.append(newTab)
+        activeTabIndex = tabs.count - 1
+        inputURL = newTab.url
+    }
+
+    private func closeTab(at index: Int) {
+        guard tabs.count > 1 else { return }
+        tabs.remove(at: index)
+        if activeTabIndex >= tabs.count {
+            activeTabIndex = tabs.count - 1
+        }
+        inputURL = tabs[activeTabIndex].url
     }
 
     private func loadInput() {
         let trimmed = inputURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, tabs.indices.contains(activeTabIndex) else { return }
         if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") {
-            activeURL = trimmed
+            tabs[activeTabIndex].url = trimmed
         } else if trimmed.contains(".") && !trimmed.contains(" ") {
-            activeURL = "https://\(trimmed)"
+            tabs[activeTabIndex].url = "https://\(trimmed)"
         } else {
             let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? trimmed
-            activeURL = "https://duckduckgo.com/?q=\(encoded)"
+            tabs[activeTabIndex].url = "https://duckduckgo.com/?q=\(encoded)"
         }
     }
 }
