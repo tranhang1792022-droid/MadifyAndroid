@@ -41,7 +41,15 @@ class MainActivity : AppCompatActivity() {
     private val tabs = mutableListOf<BrowserTab>()
     private var activeTabIndex = 0
     private var nextTabId = 1
+    private var themeIndex = 0
 
+    private val themeNames = arrayOf("Volcano Dark", "Soft Light", "Ocean Blue", "Neon Purple", "Forest Green")
+    private val themeBarColors = arrayOf("#1E1E24", "#E8E8EE", "#0F2537", "#1D1128", "#10281B")
+    private val themeAccentColors = arrayOf("#FF7A2F", "#E02A55", "#00A8E8", "#B5179E", "#2EC4B6")
+    private val themeBgColors = arrayOf("#121216", "#F7F7FA", "#091824", "#12091A", "#091A11")
+
+    private lateinit var rootLayout: LinearLayout
+    private lateinit var topBarLayout: LinearLayout
     private lateinit var webContainer: FrameLayout
     private lateinit var tabSwitcherOverlay: LinearLayout
     private lateinit var tabSearchInput: EditText
@@ -54,13 +62,13 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val root = LinearLayout(this).apply {
+        rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#121216"))
         }
 
         // Top navigation bar
-        val topBar = LinearLayout(this).apply {
+        topBarLayout = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(12, 10, 12, 10)
@@ -120,14 +128,14 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { showSettingsDialog() }
         }
 
-        topBar.addView(backBtn, LinearLayout.LayoutParams(76, LinearLayout.LayoutParams.WRAP_CONTENT))
-        topBar.addView(forwardBtn, LinearLayout.LayoutParams(76, LinearLayout.LayoutParams.WRAP_CONTENT))
-        topBar.addView(reloadBtn, LinearLayout.LayoutParams(76, LinearLayout.LayoutParams.WRAP_CONTENT))
-        topBar.addView(urlInput)
-        topBar.addView(searchBtn, LinearLayout.LayoutParams(82, LinearLayout.LayoutParams.WRAP_CONTENT))
-        topBar.addView(tabCountBtn, LinearLayout.LayoutParams(88, LinearLayout.LayoutParams.WRAP_CONTENT))
-        topBar.addView(addTabBtn, LinearLayout.LayoutParams(82, LinearLayout.LayoutParams.WRAP_CONTENT))
-        topBar.addView(shieldBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        topBarLayout.addView(backBtn, LinearLayout.LayoutParams(72, LinearLayout.LayoutParams.WRAP_CONTENT))
+        topBarLayout.addView(forwardBtn, LinearLayout.LayoutParams(72, LinearLayout.LayoutParams.WRAP_CONTENT))
+        topBarLayout.addView(reloadBtn, LinearLayout.LayoutParams(72, LinearLayout.LayoutParams.WRAP_CONTENT))
+        topBarLayout.addView(urlInput)
+        topBarLayout.addView(searchBtn, LinearLayout.LayoutParams(76, LinearLayout.LayoutParams.WRAP_CONTENT))
+        topBarLayout.addView(tabCountBtn, LinearLayout.LayoutParams(84, LinearLayout.LayoutParams.WRAP_CONTENT))
+        topBarLayout.addView(addTabBtn, LinearLayout.LayoutParams(76, LinearLayout.LayoutParams.WRAP_CONTENT))
+        topBarLayout.addView(shieldBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
@@ -210,10 +218,10 @@ class MainActivity : AppCompatActivity() {
         contentFrame.addView(webContainer)
         contentFrame.addView(tabSwitcherOverlay)
 
-        root.addView(topBar)
-        root.addView(progressBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 8))
-        root.addView(contentFrame)
-        setContentView(root)
+        rootLayout.addView(topBarLayout)
+        rootLayout.addView(progressBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 8))
+        rootLayout.addView(contentFrame)
+        setContentView(rootLayout)
 
         createNewTab("https://duckduckgo.com")
     }
@@ -411,6 +419,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyTheme() {
+        rootLayout.setBackgroundColor(Color.parseColor(themeBgColors[themeIndex]))
+        topBarLayout.setBackgroundColor(Color.parseColor(themeBarColors[themeIndex]))
+        shieldBtn.setTextColor(Color.parseColor(themeAccentColors[themeIndex]))
+    }
+
     private fun updateShieldCount() {
         val count = RustCore.getBlockedCount()
         val enabled = RustCore.isAdblockEnabled()
@@ -471,6 +485,15 @@ class MainActivity : AppCompatActivity() {
             setSelection(RustCore.getDnsProviderIndex().coerceIn(0, dnsNames.lastIndex))
         }
 
+        val themeLabel = TextView(this).apply {
+            text = "Theme / Giao diện:"
+            setPadding(0, 20, 0, 4)
+        }
+        val themeSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, themeNames)
+            setSelection(themeIndex.coerceIn(0, themeNames.lastIndex))
+        }
+
         val sleepBtn = Button(this).apply {
             text = "🔥 Fire Meter: Sleep Other Tabs (${tabs.size - 1})"
             setOnClickListener {
@@ -488,6 +511,8 @@ class MainActivity : AppCompatActivity() {
         container.addView(memSeek)
         container.addView(dnsLabel)
         container.addView(dnsSpinner)
+        container.addView(themeLabel)
+        container.addView(themeSpinner)
         container.addView(sleepBtn)
 
         AlertDialog.Builder(this)
@@ -498,6 +523,8 @@ class MainActivity : AppCompatActivity() {
                 RustCore.setEmberMinutes(emberSeek.progress + 5)
                 RustCore.setMemoryLimitMb(memSeek.progress + 128)
                 RustCore.setDnsProviderIndex(dnsSpinner.selectedItemPosition)
+                themeIndex = themeSpinner.selectedItemPosition
+                applyTheme()
                 updateShieldCount()
                 Toast.makeText(this, "Settings saved", Toast.LENGTH_SHORT).show()
             }

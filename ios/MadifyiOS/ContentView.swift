@@ -79,8 +79,11 @@ struct ContentView: View {
     @State private var emberMinutes: Double = 15
     @State private var memoryLimitMb: Double = 512
     @State private var dnsIndex: Int = 1
+    @State private var themeIndex: Int = 0
 
     private let dnsProviders = ["System", "Cloudflare", "AdGuard", "Quad9", "Google"]
+    private let themeNames = ["Volcano Dark", "Soft Light", "Ocean Blue", "Neon Purple", "Forest Green"]
+    private let themeAccents: [Color] = [.orange, .pink, .cyan, .purple, .green]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -263,10 +266,15 @@ struct ContentView: View {
                             Slider(value: $memoryLimitMb, in: 128...4096, step: 128)
                         }
                     }
-                    Section(header: Text("Network")) {
+                    Section(header: Text("Network & Theme")) {
                         Picker("Encrypted DNS", selection: $dnsIndex) {
                             ForEach(0..<dnsProviders.count, id: \.self) { i in
                                 Text(dnsProviders[i]).tag(i)
+                            }
+                        }
+                        Picker("Theme / Giao diện", selection: $themeIndex) {
+                            ForEach(0..<themeNames.count, id: \.self) { i in
+                                Text(themeNames[i]).tag(i)
                             }
                         }
                     }
