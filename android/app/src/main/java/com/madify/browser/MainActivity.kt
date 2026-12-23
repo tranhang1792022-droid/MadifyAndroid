@@ -50,6 +50,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var rootLayout: LinearLayout
     private lateinit var topBarLayout: LinearLayout
+    private lateinit var bottomBarLayout: LinearLayout
     private lateinit var webContainer: FrameLayout
     private lateinit var tabSwitcherOverlay: LinearLayout
     private lateinit var tabSearchInput: EditText
@@ -75,18 +76,12 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#1E1E24"))
         }
 
-        val backBtn = iconButton("◀") {
-            currentWebView()?.let { if (it.canGoBack()) it.goBack() }
-        }
-        val forwardBtn = iconButton("▶") {
-            currentWebView()?.let { if (it.canGoForward()) it.goForward() }
-        }
         val reloadBtn = iconButton("↻") {
             currentWebView()?.reload()
         }
 
         urlInput = EditText(this).apply {
-            hint = "Search or enter URL..."
+            hint = "Search Google or enter URL..."
             setHintTextColor(Color.GRAY)
             setTextColor(Color.WHITE)
             setSingleLine(true)
@@ -108,34 +103,56 @@ class MainActivity : AppCompatActivity() {
             loadUrl(urlInput.text.toString())
         }
 
+        val addTabBtn = iconButton("＋") {
+            createNewTab("https://www.google.com")
+        }
+
+        topBarLayout.addView(urlInput)
+        topBarLayout.addView(searchBtn, LinearLayout.LayoutParams(80, LinearLayout.LayoutParams.WRAP_CONTENT))
+        topBarLayout.addView(reloadBtn, LinearLayout.LayoutParams(80, LinearLayout.LayoutParams.WRAP_CONTENT))
+        topBarLayout.addView(addTabBtn, LinearLayout.LayoutParams(80, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        // Bottom navigation bar (<, >, Home, [N], Menu)
+        bottomBarLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(8, 8, 8, 8)
+            setBackgroundColor(Color.parseColor("#1E1E24"))
+        }
+
+        val backBtn = iconButton("‹") {
+            currentWebView()?.let { if (it.canGoBack()) it.goBack() }
+        }.apply { textSize = 22f }
+
+        val forwardBtn = iconButton("›") {
+            currentWebView()?.let { if (it.canGoForward()) it.goForward() }
+        }.apply { textSize = 22f }
+
+        val homeBtn = iconButton("⌂") {
+            loadUrl("https://www.google.com")
+        }.apply { textSize = 22f }
+
         tabCountBtn = Button(this).apply {
             text = "[1]"
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.TRANSPARENT)
-            setPadding(8, 0, 8, 0)
             setOnClickListener { toggleTabSwitcher() }
         }
 
-        val addTabBtn = iconButton("＋") {
-            createNewTab("https://duckduckgo.com")
-        }
-
         shieldBtn = Button(this).apply {
-            text = "⚙ 0"
+            text = "≡"
+            textSize = 22f
             setTextColor(Color.parseColor("#FF7A2F"))
             setBackgroundColor(Color.TRANSPARENT)
-            setPadding(8, 0, 8, 0)
             setOnClickListener { showSettingsDialog() }
         }
 
-        topBarLayout.addView(backBtn, LinearLayout.LayoutParams(72, LinearLayout.LayoutParams.WRAP_CONTENT))
-        topBarLayout.addView(forwardBtn, LinearLayout.LayoutParams(72, LinearLayout.LayoutParams.WRAP_CONTENT))
-        topBarLayout.addView(reloadBtn, LinearLayout.LayoutParams(72, LinearLayout.LayoutParams.WRAP_CONTENT))
-        topBarLayout.addView(urlInput)
-        topBarLayout.addView(searchBtn, LinearLayout.LayoutParams(76, LinearLayout.LayoutParams.WRAP_CONTENT))
-        topBarLayout.addView(tabCountBtn, LinearLayout.LayoutParams(84, LinearLayout.LayoutParams.WRAP_CONTENT))
-        topBarLayout.addView(addTabBtn, LinearLayout.LayoutParams(76, LinearLayout.LayoutParams.WRAP_CONTENT))
-        topBarLayout.addView(shieldBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        val navLp = { LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }
+        bottomBarLayout.addView(backBtn, navLp())
+        bottomBarLayout.addView(forwardBtn, navLp())
+        bottomBarLayout.addView(homeBtn, navLp())
+        bottomBarLayout.addView(tabCountBtn, navLp())
+        bottomBarLayout.addView(shieldBtn, navLp())
 
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
@@ -221,6 +238,7 @@ class MainActivity : AppCompatActivity() {
         rootLayout.addView(topBarLayout)
         rootLayout.addView(progressBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 8))
         rootLayout.addView(contentFrame)
+        rootLayout.addView(bottomBarLayout)
         setContentView(rootLayout)
 
         restoreSession()
@@ -464,13 +482,12 @@ class MainActivity : AppCompatActivity() {
     private fun applyTheme() {
         rootLayout.setBackgroundColor(Color.parseColor(themeBgColors[themeIndex]))
         topBarLayout.setBackgroundColor(Color.parseColor(themeBarColors[themeIndex]))
+        bottomBarLayout.setBackgroundColor(Color.parseColor(themeBarColors[themeIndex]))
         shieldBtn.setTextColor(Color.parseColor(themeAccentColors[themeIndex]))
     }
 
     private fun updateShieldCount() {
-        val count = RustCore.getBlockedCount()
-        val enabled = RustCore.isAdblockEnabled()
-        shieldBtn.text = if (enabled) "⚙ $count" else "⚙ OFF"
+        tabCountBtn.text = "[${tabs.size}]"
     }
 
     private fun showSettingsDialog() {

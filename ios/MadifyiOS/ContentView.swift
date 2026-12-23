@@ -3,8 +3,12 @@ import WebKit
 
 struct BrowserTab: Identifiable, Codable {
     var id = UUID()
-    var title: String = "New Tab"
-    var url: String = "https://duckduckgo.com"
+    var title: String = "Google"
+    var url: String = "https://www.google.com"
+}
+
+enum WebNavAction {
+    case back, forward, reload
 }
 
 struct WebView: UIViewRepresentable {
@@ -12,6 +16,7 @@ struct WebView: UIViewRepresentable {
     @Binding var currentURL: String
     @Binding var pageTitle: String
     @Binding var blockedCount: Int
+    @Binding var navAction: WebNavAction?
     let adblockEnabled: Bool
 
     func makeCoordinator() -> Coordinator {
@@ -28,6 +33,15 @@ struct WebView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {
+        if let action = navAction {
+            DispatchQueue.main.async { navAction = nil }
+            switch action {
+            case .back: if uiView.canGoBack { uiView.goBack() }
+            case .forward: if uiView.canGoForward { uiView.goForward() }
+            case .reload: uiView.reload()
+            }
+            return
+        }
         if let url = URL(string: urlString), uiView.url?.absoluteString != urlString {
             uiView.load(URLRequest(url: url))
         }
@@ -69,10 +83,11 @@ struct WebView: UIViewRepresentable {
 struct ContentView: View {
     @State private var tabs: [BrowserTab] = [BrowserTab()]
     @State private var activeTabIndex: Int = 0
-    @State private var inputURL: String = "https://duckduckgo.com"
+    @State private var inputURL: String = "https://www.google.com"
     @State private var showSettings: Bool = false
     @State private var showTabGrid: Bool = false
     @State private var tabSearchText: String = ""
+    @State private var navAction: WebNavAction? = nil
 
     @State private var adblockEnabled: Bool = true
     @State private var blockedCount: Int = 0
@@ -89,7 +104,7 @@ struct ContentView: View {
         VStack(spacing: 0) {
             // Top bar
             HStack(spacing: 8) {
-                TextField("Search or enter URL...", text: $inputURL)
+                TextField("Search Google or enter URL...", text: $inputURL)
                     .textFieldStyle(.roundedBorder)
                     .autocapitalization(.none)
                     .disableAutocorrection(true)
@@ -101,28 +116,16 @@ struct ContentView: View {
                         .foregroundColor(.orange)
                 }
 
-                Button(action: { showTabGrid = true }) {
-                    Text("[\(tabs.count)]")
-                        .font(.caption.bold())
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 4)
-                        .background(Color(UIColor.tertiarySystemBackground))
-                        .cornerRadius(6)
-                }
-
-                Button(action: addNewTab) {
-                    Image(systemName: "plus.square.fill")
+                Button(action: { navAction = .reload }) {
+                    Image(systemName: "arrow.clockwise")
                         .font(.title3)
                         .foregroundColor(.orange)
                 }
 
-                Button(action: { showSettings = true }) {
-                    HStack(spacing: 2) {
-                        Image(systemName: "gearshape.fill")
-                        Text("\(blockedCount)")
-                            .font(.caption)
-                    }
-                    .foregroundColor(.orange)
+                Button(action: addNewTab) {
+                    Image(systemName: "plus")
+                        .font(.title3)
+                        .foregroundColor(.orange)
                 }
             }
             .padding(8)
@@ -175,10 +178,54 @@ struct ContentView: View {
                         set: { tabs[activeTabIndex].title = $0 }
                     ),
                     blockedCount: $blockedCount,
+                    navAction: $navAction,
                     adblockEnabled: adblockEnabled
                 )
                 .id(tabs[activeTabIndex].id)
             }
+
+            // Bottom navigation bar (<, >, Home, [N], Menu)
+            HStack {
+                Button(action: { navAction = .back }) {
+                    Image(systemName: "chevron.left")
+                        .font(.title3)
+                        .frame(maxWidth: .infinity)
+                }
+                Button(action: { navAction = .forward }) {
+                    Image(systemName: "chevron.right")
+                        .font(.title3)
+                        .frame(maxWidth: .infinity)
+                }
+                Button(action: {
+                    if tabs.indices.contains(activeTabIndex) {
+                        tabs[activeTabIndex].url = "https://www.google.com"
+                        inputURL = "https://www.google.com"
+                    }
+                }) {
+                    Image(systemName: "house")
+                        .font(.title3)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 8)
+                        .background(Color(UIColor.tertiarySystemFill))
+                        .clipShape(Capsule())
+                }
+                .frame(maxWidth: .infinity)
+                Button(action: { showTabGrid = true }) {
+                    Text("\(tabs.count)")
+                        .font(.caption.bold())
+                        .frame(width: 24, height: 24)
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.primary, lineWidth: 1.8))
+                        .frame(maxWidth: .infinity)
+                }
+                Button(action: { showSettings = true }) {
+                    Image(systemName: "line.3.horizontal")
+                        .font(.title3)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .foregroundColor(.primary)
+            .padding(.vertical, 8)
+            .background(Color(UIColor.secondarySystemBackground))
         }
         .onAppear { restoreSession() }
         .onChange(of: tabs.map { $0.url }) { _ in saveSession() }
