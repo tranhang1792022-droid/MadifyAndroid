@@ -43,7 +43,8 @@ class MainActivity : AppCompatActivity() {
     private var nextTabId = 1
 
     private lateinit var webContainer: FrameLayout
-    private lateinit var tabSwitcherOverlay: ScrollView
+    private lateinit var tabSwitcherOverlay: LinearLayout
+    private lateinit var tabSearchInput: EditText
     private lateinit var tabGrid: GridLayout
     private lateinit var tabCountBtn: Button
     private lateinit var urlInput: EditText
@@ -143,14 +144,67 @@ class MainActivity : AppCompatActivity() {
 
         tabGrid = GridLayout(this).apply {
             columnCount = 2
-            setPadding(16, 16, 16, 16)
+            setPadding(16, 8, 16, 16)
         }
 
-        tabSwitcherOverlay = ScrollView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
-            setBackgroundColor(Color.parseColor("#EE121216"))
-            visibility = View.GONE
+        val tabGridScroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
             addView(tabGrid)
+        }
+
+        tabSearchInput = EditText(this).apply {
+            hint = "🔍 Tìm kiếm tab..."
+            setHintTextColor(Color.GRAY)
+            setTextColor(Color.WHITE)
+            setSingleLine(true)
+            setBackgroundColor(Color.parseColor("#2A2A32"))
+            setPadding(24, 16, 24, 16)
+            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            lp.setMargins(16, 16, 16, 8)
+            layoutParams = lp
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    renderTabStrip()
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+        }
+
+        val tabBottomBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(24, 16, 24, 16)
+            setBackgroundColor(Color.parseColor("#1E1E24"))
+        }
+        val newTabBottomBtn = Button(this).apply {
+            text = "＋ Tab mới"
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#4CAF50"))
+            setOnClickListener {
+                createNewTab("https://duckduckgo.com")
+                tabSwitcherOverlay.visibility = View.GONE
+            }
+        }
+        val doneTabBtn = Button(this).apply {
+            text = "Xong"
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#2A2A32"))
+            setOnClickListener { tabSwitcherOverlay.visibility = View.GONE }
+        }
+        tabBottomBar.addView(newTabBottomBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        tabBottomBar.addView(doneTabBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            setMargins(16, 0, 0, 0)
+        })
+
+        tabSwitcherOverlay = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+            setBackgroundColor(Color.parseColor("#F2121216"))
+            visibility = View.GONE
+            addView(tabSearchInput)
+            addView(tabGridScroll)
+            addView(tabBottomBar)
         }
 
         contentFrame.addView(webContainer)
@@ -286,8 +340,12 @@ class MainActivity : AppCompatActivity() {
     private fun renderTabStrip() {
         tabCountBtn.text = "[${tabs.size}]"
         tabGrid.removeAllViews()
+        val query = if (::tabSearchInput.isInitialized) tabSearchInput.text.toString().trim().lowercase() else ""
         val cardWidth = (resources.displayMetrics.widthPixels - 64) / 2
         tabs.forEachIndexed { idx, tab ->
+            if (query.isNotEmpty() && !tab.title.lowercase().contains(query) && !tab.url.lowercase().contains(query)) {
+                return@forEachIndexed
+            }
             val isSelected = idx == activeTabIndex
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL

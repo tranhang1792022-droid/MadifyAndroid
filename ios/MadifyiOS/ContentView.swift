@@ -72,6 +72,7 @@ struct ContentView: View {
     @State private var inputURL: String = "https://duckduckgo.com"
     @State private var showSettings: Bool = false
     @State private var showTabGrid: Bool = false
+    @State private var tabSearchText: String = ""
 
     @State private var adblockEnabled: Bool = true
     @State private var blockedCount: Int = 0
@@ -178,54 +179,65 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showTabGrid) {
             NavigationView {
-                ScrollView {
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                        ForEach(Array(tabs.enumerated()), id: \.element.id) { idx, tab in
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack {
-                                    Text(tab.title.prefix(16))
-                                        .font(.subheadline.bold())
-                                        .lineLimit(1)
-                                    Spacer()
-                                    if tabs.count > 1 {
-                                        Button(action: { closeTab(at: idx) }) {
-                                            Image(systemName: "xmark.circle.fill")
-                                                .foregroundColor(.secondary)
+                VStack(spacing: 0) {
+                    TextField("🔍 Tìm kiếm tab...", text: $tabSearchText)
+                        .textFieldStyle(.roundedBorder)
+                        .padding(.horizontal)
+                        .padding(.top, 8)
+
+                    ScrollView {
+                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                            ForEach(Array(tabs.enumerated()), id: \.element.id) { idx, tab in
+                                if tabSearchText.isEmpty ||
+                                    tab.title.localizedCaseInsensitiveContains(tabSearchText) ||
+                                    tab.url.localizedCaseInsensitiveContains(tabSearchText) {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        HStack {
+                                            Text(tab.title.prefix(16))
+                                                .font(.subheadline.bold())
+                                                .lineLimit(1)
+                                            Spacer()
+                                            if tabs.count > 1 {
+                                                Button(action: { closeTab(at: idx) }) {
+                                                    Image(systemName: "xmark.circle.fill")
+                                                        .foregroundColor(.secondary)
+                                                }
+                                            }
                                         }
+                                        Text(tab.url)
+                                            .font(.caption2)
+                                            .foregroundColor(.secondary)
+                                            .lineLimit(2)
+                                    }
+                                    .padding(12)
+                                    .frame(maxWidth: .infinity, minHeight: 90, alignment: .topLeading)
+                                    .background(idx == activeTabIndex ? Color.green.opacity(0.22) : Color(UIColor.secondarySystemBackground))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12)
+                                            .stroke(idx == activeTabIndex ? Color.green : Color.clear, lineWidth: 2)
+                                    )
+                                    .cornerRadius(12)
+                                    .onTapGesture {
+                                        activeTabIndex = idx
+                                        inputURL = tabs[idx].url
+                                        showTabGrid = false
                                     }
                                 }
-                                Text(tab.url)
-                                    .font(.caption2)
-                                    .foregroundColor(.secondary)
-                                    .lineLimit(2)
-                            }
-                            .padding(12)
-                            .frame(maxWidth: .infinity, minHeight: 90, alignment: .topLeading)
-                            .background(idx == activeTabIndex ? Color.orange.opacity(0.25) : Color(UIColor.secondarySystemBackground))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12)
-                                    .stroke(idx == activeTabIndex ? Color.orange : Color.clear, lineWidth: 2)
-                            )
-                            .cornerRadius(12)
-                            .onTapGesture {
-                                activeTabIndex = idx
-                                inputURL = tabs[idx].url
-                                showTabGrid = false
                             }
                         }
+                        .padding()
                     }
-                    .padding()
                 }
                 .navigationTitle("Tabs (\(tabs.count))")
                 .toolbar {
                     ToolbarItem(placement: .navigationBarLeading) {
-                        Button("＋ New Tab") {
+                        Button("＋ Tab mới") {
                             addNewTab()
                             showTabGrid = false
                         }
                     }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { showTabGrid = false }
+                        Button("Xong") { showTabGrid = false }
                     }
                 }
             }
