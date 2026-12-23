@@ -1,0 +1,44 @@
+workflows:
+  build-ios-unsigned:
+    name: Build iOS Unsigned IPA
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install Rust iOS target
+        script: |
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup target add aarch64-apple-ios
+
+      - name: Build Rust staticlib for iOS
+        working_directory: rust-core
+        script: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          cargo rustc --release --target aarch64-apple-ios --crate-type staticlib
+
+      - name: Install xcodegen and generate Xcode project
+        working_directory: ios
+        script: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build unsigned IPA
+        working_directory: ios
+        script: |
+          xcodebuild \
+            -project MadifyiOS.xcodeproj \
+            -scheme MadifyiOS \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath build/MadifyiOS.xcarchive \
+            archive \
+            CODE_SIGNING_ALLOWED=NO
+          mkdir -p build/Payload
+          cp -r build/MadifyiOS.xcarchive/Products/Applications/MadifyiOS.app build/Payload/
+          cd build && zip -r MadifyiOS-unsigned.ipa Payload
+    artifacts:
+      - ios/build/MadifyiOS-unsigned.ipa
