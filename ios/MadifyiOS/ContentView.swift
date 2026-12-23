@@ -26,6 +26,8 @@ struct WebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let webView = WKWebView()
         webView.navigationDelegate = context.coordinator
+        webView.allowsBackForwardNavigationGestures = true
+        context.coordinator.lastLoadedURL = urlString
         if let url = URL(string: urlString) {
             webView.load(URLRequest(url: url))
         }
@@ -42,17 +44,20 @@ struct WebView: UIViewRepresentable {
             }
             return
         }
-        if let url = URL(string: urlString), uiView.url?.absoluteString != urlString {
+        if urlString != context.coordinator.lastLoadedURL, let url = URL(string: urlString) {
+            context.coordinator.lastLoadedURL = urlString
             uiView.load(URLRequest(url: url))
         }
     }
 
     class Coordinator: NSObject, WKNavigationDelegate {
         var parent: WebView
+        var lastLoadedURL: String = ""
         init(_ parent: WebView) { self.parent = parent }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             if let url = webView.url?.absoluteString {
+                lastLoadedURL = url
                 parent.currentURL = url
             }
             if let title = webView.title, !title.isEmpty {
@@ -61,7 +66,9 @@ struct WebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            if parent.adblockEnabled, let urlStr = navigationAction.request.url?.absoluteString.lowercased() {
+            if parent.adblockEnabled,
+               navigationAction.navigationType == .linkActivated || navigationAction.targetFrame == nil,
+               let urlStr = navigationAction.request.url?.absoluteString.lowercased() {
                 let blockedKeywords = [
                     "doubleclick.net", "googlesyndication.com", "googleadservices.com",
                     "shopee", "shope.ee", "shp.ee", "tiktokshop", "shop.tiktok", "vt.tiktok.com", "vm.tiktok.com",
