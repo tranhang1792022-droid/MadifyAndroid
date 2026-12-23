@@ -17,9 +17,10 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
+import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
@@ -42,7 +43,9 @@ class MainActivity : AppCompatActivity() {
     private var nextTabId = 1
 
     private lateinit var webContainer: FrameLayout
-    private lateinit var tabStrip: LinearLayout
+    private lateinit var tabSwitcherOverlay: ScrollView
+    private lateinit var tabGrid: GridLayout
+    private lateinit var tabCountBtn: Button
     private lateinit var urlInput: EditText
     private lateinit var progressBar: ProgressBar
     private lateinit var shieldBtn: Button
@@ -92,6 +95,18 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val searchBtn = iconButton("🔍") {
+            loadUrl(urlInput.text.toString())
+        }
+
+        tabCountBtn = Button(this).apply {
+            text = "[1]"
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.TRANSPARENT)
+            setPadding(8, 0, 8, 0)
+            setOnClickListener { toggleTabSwitcher() }
+        }
+
         val addTabBtn = iconButton("＋") {
             createNewTab("https://duckduckgo.com")
         }
@@ -100,41 +115,50 @@ class MainActivity : AppCompatActivity() {
             text = "⚙ 0"
             setTextColor(Color.parseColor("#FF7A2F"))
             setBackgroundColor(Color.TRANSPARENT)
-            setPadding(12, 0, 12, 0)
+            setPadding(8, 0, 8, 0)
             setOnClickListener { showSettingsDialog() }
         }
 
-        topBar.addView(backBtn, LinearLayout.LayoutParams(86, LinearLayout.LayoutParams.WRAP_CONTENT))
-        topBar.addView(forwardBtn, LinearLayout.LayoutParams(86, LinearLayout.LayoutParams.WRAP_CONTENT))
-        topBar.addView(reloadBtn, LinearLayout.LayoutParams(86, LinearLayout.LayoutParams.WRAP_CONTENT))
+        topBar.addView(backBtn, LinearLayout.LayoutParams(76, LinearLayout.LayoutParams.WRAP_CONTENT))
+        topBar.addView(forwardBtn, LinearLayout.LayoutParams(76, LinearLayout.LayoutParams.WRAP_CONTENT))
+        topBar.addView(reloadBtn, LinearLayout.LayoutParams(76, LinearLayout.LayoutParams.WRAP_CONTENT))
         topBar.addView(urlInput)
-        topBar.addView(addTabBtn, LinearLayout.LayoutParams(92, LinearLayout.LayoutParams.WRAP_CONTENT))
+        topBar.addView(searchBtn, LinearLayout.LayoutParams(82, LinearLayout.LayoutParams.WRAP_CONTENT))
+        topBar.addView(tabCountBtn, LinearLayout.LayoutParams(88, LinearLayout.LayoutParams.WRAP_CONTENT))
+        topBar.addView(addTabBtn, LinearLayout.LayoutParams(82, LinearLayout.LayoutParams.WRAP_CONTENT))
         topBar.addView(shieldBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-
-        // Horizontal tab strip
-        val tabScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            setBackgroundColor(Color.parseColor("#18181D"))
-        }
-        tabStrip = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(8, 6, 8, 6)
-        }
-        tabScroll.addView(tabStrip)
 
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             visibility = View.GONE
         }
 
-        webContainer = FrameLayout(this).apply {
+        val contentFrame = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         }
 
+        webContainer = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        }
+
+        tabGrid = GridLayout(this).apply {
+            columnCount = 2
+            setPadding(16, 16, 16, 16)
+        }
+
+        tabSwitcherOverlay = ScrollView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+            setBackgroundColor(Color.parseColor("#EE121216"))
+            visibility = View.GONE
+            addView(tabGrid)
+        }
+
+        contentFrame.addView(webContainer)
+        contentFrame.addView(tabSwitcherOverlay)
+
         root.addView(topBar)
-        root.addView(tabScroll)
         root.addView(progressBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 8))
-        root.addView(webContainer)
+        root.addView(contentFrame)
         setContentView(root)
 
         createNewTab("https://duckduckgo.com")
@@ -250,41 +274,68 @@ class MainActivity : AppCompatActivity() {
         switchToTab(activeTabIndex)
     }
 
+    private fun toggleTabSwitcher() {
+        if (tabSwitcherOverlay.visibility == View.VISIBLE) {
+            tabSwitcherOverlay.visibility = View.GONE
+        } else {
+            renderTabStrip()
+            tabSwitcherOverlay.visibility = View.VISIBLE
+        }
+    }
+
     private fun renderTabStrip() {
-        tabStrip.removeAllViews()
+        tabCountBtn.text = "[${tabs.size}]"
+        tabGrid.removeAllViews()
+        val cardWidth = (resources.displayMetrics.widthPixels - 64) / 2
         tabs.forEachIndexed { idx, tab ->
             val isSelected = idx == activeTabIndex
-            val pill = LinearLayout(this).apply {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(20, 20, 20, 20)
+                setBackgroundColor(if (isSelected) Color.parseColor("#FF7A2F") else Color.parseColor("#2A2A32"))
+                val lp = GridLayout.LayoutParams().apply {
+                    width = cardWidth
+                    height = 240
+                    setMargins(8, 8, 8, 8)
+                }
+                layoutParams = lp
+                setOnClickListener {
+                    switchToTab(idx)
+                    tabSwitcherOverlay.visibility = View.GONE
+                }
+            }
+
+            val header = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(16, 8, 8, 8)
-                setBackgroundColor(if (isSelected) Color.parseColor("#FF7A2F") else Color.parseColor("#2A2A32"))
-                val lp = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-                lp.setMargins(0, 0, 10, 0)
-                layoutParams = lp
-                setOnClickListener { switchToTab(idx) }
             }
-
             val titleView = TextView(this).apply {
-                text = tab.title.take(16)
+                text = tab.title.take(18)
                 setTextColor(Color.WHITE)
-                textSize = 12f
+                textSize = 14f
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
-
             val closeBtn = TextView(this).apply {
-                text = "  ✕"
+                text = "✕"
                 setTextColor(Color.WHITE)
-                textSize = 12f
-                setPadding(6, 0, 6, 0)
+                textSize = 16f
+                setPadding(12, 4, 4, 4)
                 setOnClickListener { closeTab(idx) }
             }
+            header.addView(titleView)
+            header.addView(closeBtn)
 
-            pill.addView(titleView)
-            pill.addView(closeBtn)
-            tabStrip.addView(pill)
+            val urlView = TextView(this).apply {
+                text = tab.url
+                setTextColor(Color.LTGRAY)
+                textSize = 11f
+                maxLines = 3
+                setPadding(0, 12, 0, 0)
+            }
+
+            card.addView(header)
+            card.addView(urlView)
+            tabGrid.addView(card)
         }
     }
 

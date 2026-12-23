@@ -71,6 +71,7 @@ struct ContentView: View {
     @State private var activeTabIndex: Int = 0
     @State private var inputURL: String = "https://duckduckgo.com"
     @State private var showSettings: Bool = false
+    @State private var showTabGrid: Bool = false
 
     @State private var adblockEnabled: Bool = true
     @State private var blockedCount: Int = 0
@@ -89,6 +90,21 @@ struct ContentView: View {
                     .autocapitalization(.none)
                     .disableAutocorrection(true)
                     .onSubmit { loadInput() }
+
+                Button(action: loadInput) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.title3)
+                        .foregroundColor(.orange)
+                }
+
+                Button(action: { showTabGrid = true }) {
+                    Text("[\(tabs.count)]")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .background(Color(UIColor.tertiarySystemBackground))
+                        .cornerRadius(6)
+                }
 
                 Button(action: addNewTab) {
                     Image(systemName: "plus.square.fill")
@@ -158,6 +174,60 @@ struct ContentView: View {
                     adblockEnabled: adblockEnabled
                 )
                 .id(tabs[activeTabIndex].id)
+            }
+        }
+        .sheet(isPresented: $showTabGrid) {
+            NavigationView {
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                        ForEach(Array(tabs.enumerated()), id: \.element.id) { idx, tab in
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text(tab.title.prefix(16))
+                                        .font(.subheadline.bold())
+                                        .lineLimit(1)
+                                    Spacer()
+                                    if tabs.count > 1 {
+                                        Button(action: { closeTab(at: idx) }) {
+                                            Image(systemName: "xmark.circle.fill")
+                                                .foregroundColor(.secondary)
+                                        }
+                                    }
+                                }
+                                Text(tab.url)
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                                    .lineLimit(2)
+                            }
+                            .padding(12)
+                            .frame(maxWidth: .infinity, minHeight: 90, alignment: .topLeading)
+                            .background(idx == activeTabIndex ? Color.orange.opacity(0.25) : Color(UIColor.secondarySystemBackground))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12)
+                                    .stroke(idx == activeTabIndex ? Color.orange : Color.clear, lineWidth: 2)
+                            )
+                            .cornerRadius(12)
+                            .onTapGesture {
+                                activeTabIndex = idx
+                                inputURL = tabs[idx].url
+                                showTabGrid = false
+                            }
+                        }
+                    }
+                    .padding()
+                }
+                .navigationTitle("Tabs (\(tabs.count))")
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarLeading) {
+                        Button("＋ New Tab") {
+                            addNewTab()
+                            showTabGrid = false
+                        }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showTabGrid = false }
+                    }
+                }
             }
         }
         .sheet(isPresented: $showSettings) {
