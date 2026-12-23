@@ -1,8 +1,8 @@
 import SwiftUI
 import WebKit
 
-struct BrowserTab: Identifiable {
-    let id = UUID()
+struct BrowserTab: Identifiable, Codable {
+    var id = UUID()
     var title: String = "New Tab"
     var url: String = "https://duckduckgo.com"
 }
@@ -180,6 +180,9 @@ struct ContentView: View {
                 .id(tabs[activeTabIndex].id)
             }
         }
+        .onAppear { restoreSession() }
+        .onChange(of: tabs.map { $0.url }) { _ in saveSession() }
+        .onChange(of: activeTabIndex) { _ in saveSession() }
         .sheet(isPresented: $showTabGrid) {
             NavigationView {
                 VStack(spacing: 0) {
@@ -315,6 +318,27 @@ struct ContentView: View {
         } else {
             let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? trimmed
             tabs[activeTabIndex].url = "https://duckduckgo.com/?q=\(encoded)"
+        }
+        saveSession()
+    }
+
+    private func saveSession() {
+        if let data = try? JSONEncoder().encode(tabs) {
+            UserDefaults.standard.set(data, forKey: "madify_tabs")
+        }
+        UserDefaults.standard.set(activeTabIndex, forKey: "madify_active_tab")
+        UserDefaults.standard.set(themeIndex, forKey: "madify_theme")
+    }
+
+    private func restoreSession() {
+        themeIndex = UserDefaults.standard.integer(forKey: "madify_theme")
+        if let data = UserDefaults.standard.data(forKey: "madify_tabs"),
+           let saved = try? JSONDecoder().decode([BrowserTab].self, from: data),
+           !saved.isEmpty {
+            tabs = saved
+            let savedIdx = UserDefaults.standard.integer(forKey: "madify_active_tab")
+            activeTabIndex = min(max(0, savedIdx), tabs.count - 1)
+            inputURL = tabs[activeTabIndex].url
         }
     }
 }

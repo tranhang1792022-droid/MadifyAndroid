@@ -223,7 +223,7 @@ class MainActivity : AppCompatActivity() {
         rootLayout.addView(contentFrame)
         setContentView(rootLayout)
 
-        createNewTab("https://duckduckgo.com")
+        restoreSession()
     }
 
     private fun iconButton(label: String, onClick: () -> Unit): Button {
@@ -292,6 +292,7 @@ class MainActivity : AppCompatActivity() {
                             urlInput.setText(url)
                         }
                         renderTabStrip()
+                        saveSession()
                     }
                     updateShieldCount()
                 }
@@ -321,11 +322,13 @@ class MainActivity : AppCompatActivity() {
         webContainer.addView(tabs[index].webView)
         urlInput.setText(tabs[index].url)
         renderTabStrip()
+        saveSession()
     }
 
     private fun closeTab(index: Int) {
         if (tabs.size <= 1) {
             tabs[0].webView.loadUrl("https://duckduckgo.com")
+            saveSession()
             return
         }
         val removed = tabs.removeAt(index)
@@ -334,6 +337,45 @@ class MainActivity : AppCompatActivity() {
             activeTabIndex = tabs.size - 1
         }
         switchToTab(activeTabIndex)
+        saveSession()
+    }
+
+    private fun saveSession() {
+        val prefs = getSharedPreferences("madify_session", MODE_PRIVATE)
+        val urls = tabs.joinToString("\n") { it.url }
+        val titles = tabs.joinToString("\n") { it.title.replace("\n", " ") }
+        prefs.edit()
+            .putString("tab_urls", urls)
+            .putString("tab_titles", titles)
+            .putInt("active_tab", activeTabIndex)
+            .putInt("theme_index", themeIndex)
+            .apply()
+    }
+
+    private fun restoreSession() {
+        val prefs = getSharedPreferences("madify_session", MODE_PRIVATE)
+        themeIndex = prefs.getInt("theme_index", 0).coerceIn(0, themeNames.lastIndex)
+        applyTheme()
+        val rawUrls = prefs.getString("tab_urls", null)
+        val rawTitles = prefs.getString("tab_titles", null)
+        if (rawUrls.isNullOrBlank()) {
+            createNewTab("https://duckduckgo.com")
+            return
+        }
+        val urls = rawUrls.split("\n").filter { it.isNotBlank() }
+        val titles = rawTitles?.split("\n") ?: emptyList()
+        if (urls.isEmpty()) {
+            createNewTab("https://duckduckgo.com")
+            return
+        }
+        urls.forEachIndexed { idx, u ->
+            createNewTab(u)
+            if (idx < titles.size && titles[idx].isNotBlank()) {
+                tabs.last().title = titles[idx]
+            }
+        }
+        val savedActive = prefs.getInt("active_tab", 0).coerceIn(0, tabs.lastIndex)
+        switchToTab(savedActive)
     }
 
     private fun toggleTabSwitcher() {
